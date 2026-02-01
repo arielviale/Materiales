@@ -89,13 +89,45 @@
         }
         const ai = new GoogleGenAI({ apiKey: API_KEY });
 
+        // ⚡ Bolt: Simple hash function for cache keys
+        function simpleHash(str) {
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                const char = str.charCodeAt(i);
+                hash = (hash << 5) - hash + char;
+                hash &= hash;
+            }
+            return new Uint32Array([hash])[0].toString(36);
+        }
+
         async function getGenerativeContent(prompt) {
+            // ⚡ Bolt: Check cache before making expensive API call
+            const cacheKey = `gemini_cache_v1_${simpleHash(prompt)}`;
+
+            try {
+                const cached = localStorage.getItem(cacheKey);
+                if (cached) {
+                    return cached;
+                }
+            } catch (e) {
+                console.warn("Local storage access failed:", e);
+            }
+
             try {
                 const response = await ai.models.generateContent({
                     model: 'gemini-2.5-flash',
                     contents: prompt,
                 });
-                return response.text;
+                const text = response.text;
+
+                // ⚡ Bolt: Cache success response
+                try {
+                    localStorage.setItem(cacheKey, text);
+                } catch (e) {
+                    console.warn("Failed to cache response:", e);
+                }
+
+                return text;
             } catch (error) {
                 console.error("Error al llamar a la API de Gemini:", error);
                 return `**Error:** No se pudo obtener la respuesta de la IA. Por favor, inténtelo de nuevo. <br><small>${error.message}</small>`;
