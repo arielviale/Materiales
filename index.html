@@ -55,6 +55,17 @@
     <script type="module">
         import { GoogleGenAI } from "https://aistudiocdn.com/@google/genai@^1.29.0";
 
+        // ⚡ Bolt: Helper to hash prompts for caching
+        function simpleHash(str) {
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                const char = str.charCodeAt(i);
+                hash = (hash << 5) - hash + char;
+                hash |= 0;
+            }
+            return hash.toString(36);
+        }
+
         // --- CONFIGURACIÓN DE LA APLICACIÓN ---
         const config = {
             labPhotos: [
@@ -90,12 +101,30 @@
         const ai = new GoogleGenAI({ apiKey: API_KEY });
 
         async function getGenerativeContent(prompt) {
+            // ⚡ Bolt: Cache check to avoid redundant API calls
+            const cacheKey = `gemini_cache_v1_${simpleHash(prompt)}`;
+            try {
+                const cached = localStorage.getItem(cacheKey);
+                if (cached) return cached;
+            } catch (e) {
+                console.warn('Cache access failed', e);
+            }
+
             try {
                 const response = await ai.models.generateContent({
                     model: 'gemini-2.5-flash',
                     contents: prompt,
                 });
-                return response.text;
+                const text = response.text;
+
+                // ⚡ Bolt: Store successful response in cache
+                try {
+                    localStorage.setItem(cacheKey, text);
+                } catch (e) {
+                    console.warn('Cache storage failed', e);
+                }
+
+                return text;
             } catch (error) {
                 console.error("Error al llamar a la API de Gemini:", error);
                 return `**Error:** No se pudo obtener la respuesta de la IA. Por favor, inténtelo de nuevo. <br><small>${error.message}</small>`;
