@@ -115,10 +115,35 @@
             `;
         }
 
+        // ⚡ Bolt: Simple hash function for cache keys to avoid re-fetching
+        function simpleHash(str) {
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                const char = str.charCodeAt(i);
+                hash = (hash << 5) - hash + char;
+                hash |= 0;
+            }
+            return "gemini_cache_v1_" + hash.toString(36);
+        }
+
         function handleGenerateInsight(button, key, prompt) {
             const container = button.closest('.gemini-insight-container');
             const outputDiv = container.querySelector('.gemini-output');
             const errorDiv = container.querySelector('.gemini-error');
+            const cacheKey = simpleHash(prompt);
+
+            // ⚡ Bolt: Check local storage cache first
+            try {
+                const cached = localStorage.getItem(cacheKey);
+                if (cached) {
+                    console.log("⚡ Bolt: Cache hit for", key);
+                    outputDiv.innerHTML = marked.parse(cached);
+                    errorDiv.innerHTML = '';
+                    return;
+                }
+            } catch (e) {
+                console.warn("LocalStorage access failed:", e);
+            }
 
             button.disabled = true;
             button.innerHTML = `
@@ -135,6 +160,12 @@
                      errorDiv.innerHTML = response;
                 } else {
                     outputDiv.innerHTML = marked.parse(response);
+                    // ⚡ Bolt: Cache the result
+                    try {
+                        localStorage.setItem(cacheKey, response);
+                    } catch (e) {
+                        console.warn("Failed to save to cache:", e);
+                    }
                 }
             }).catch(err => {
                 errorDiv.innerHTML = `<strong>Error inesperado:</strong> ${err.message}`;
