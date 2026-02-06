@@ -6,6 +6,9 @@
     <title>Informe de Laboratorio: Tratamientos Térmicos del Acero</title>
     <!-- ⚡ Bolt: Preloading LCP image to improve load time -->
     <link rel="preload" as="image" href="images/header-bg.jpg">
+    <!-- ⚡ Bolt: Connect early to GenAI origins to reduce latency -->
+    <link rel="preconnect" href="https://generativelanguage.googleapis.com" crossorigin>
+    <link rel="preconnect" href="https://aistudiocdn.com" crossorigin>
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- ⚡ Bolt: Defer non-critical scripts to unblock rendering -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js" defer></script>
@@ -89,13 +92,41 @@
         }
         const ai = new GoogleGenAI({ apiKey: API_KEY });
 
+        // ⚡ Bolt: Simple hash function to generate cache keys
+        function simpleHash(str) {
+            let hash = 0;
+            for (let i = 0; i < str.length; i++) {
+                const char = str.charCodeAt(i);
+                hash = (hash << 5) - hash + char;
+                hash |= 0;
+            }
+            return hash.toString(36);
+        }
+
         async function getGenerativeContent(prompt) {
+            // ⚡ Bolt: Caching strategy to avoid redundant API calls
+            const cacheKey = `gemini_cache_v1_${simpleHash(prompt)}`;
+            try {
+                const cached = localStorage.getItem(cacheKey);
+                if (cached) return cached;
+            } catch (e) {
+                // Ignore storage errors
+            }
+
             try {
                 const response = await ai.models.generateContent({
                     model: 'gemini-2.5-flash',
                     contents: prompt,
                 });
-                return response.text;
+                const text = response.text;
+
+                try {
+                    localStorage.setItem(cacheKey, text);
+                } catch (e) {
+                    console.warn('Cache storage failed:', e);
+                }
+
+                return text;
             } catch (error) {
                 console.error("Error al llamar a la API de Gemini:", error);
                 return `**Error:** No se pudo obtener la respuesta de la IA. Por favor, inténtelo de nuevo. <br><small>${error.message}</small>`;
